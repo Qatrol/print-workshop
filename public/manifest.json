@@ -1,0 +1,18 @@
+{
+  "name": "Печатный цех — HP P2015",
+  "short_name": "Печать",
+  "description": "Локальная печать на HP LaserJet P2015 из браузера",
+  "lang": "ru",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F1ECE1",
+  "theme_color": "#F1ECE1",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

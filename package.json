@@ -1,0 +1,27 @@
+{
+  "name": "print-web",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Локальный веб-сервис печати на HP LaserJet P2015 (raw PCL5 через релей 9100)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "bonjour-service": "^1.4.4",
+    "debug": "^4.4.3",
+    "express": "^5.3.0",
+    "ipp-encoder": "^4.0.2",
+    "multer": "^2.5.0",
+    "once": "^1.4.0",
+    "pdf-lib": "^1.17.1",
+    "pump": "^3.0.4",
+    "qrcode": "^1.5.4",
+    "readable-stream": "^4.8.0",
+    "sharp": "^0.35.6",
+    "unique-concat": "^0.2.2"
+  }
+}
