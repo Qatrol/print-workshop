@@ -16,6 +16,12 @@
 |---|---|---|---|
 | ![Печать](screenshots/print.png) | ![Журнал](screenshots/jobs.png) | ![Настройки](screenshots/settings.png) | ![Мобильный](screenshots/mobile.png) |
 
+AirPrint в меню печати iPhone:
+
+| Принтер найден | Параметры печати |
+|:---:|:---:|
+| ![AirPrint: список принтеров](screenshots/airprint-ios-printer.png) | ![AirPrint: параметры](screenshots/airprint-ios-options.png) |
+
 ## Содержание
 
 - [Возможности](#возможности)
