@@ -53,6 +53,9 @@ app.use((req, res, next) => {
 // Защита от запросов с чужих сайтов: браузерный Origin должен совпадать с хостом.
 app.use((req, res, next) => {
   if (['POST', 'PUT', 'DELETE', 'PATCH'].includes(req.method)) {
+    if (req.headers['sec-fetch-site'] === 'cross-site') {
+      return res.status(403).json({ error: 'Запрос с чужого сайта отклонён' });
+    }
     const origin = req.headers.origin;
     if (origin) {
       let originHost = null;
@@ -129,7 +132,7 @@ function fixFileName(name) {
   }
 }
 
-function headBytes(filePath, n = 64) {
+function headBytes(filePath, n = 4096) {
   const fd = fs.openSync(filePath, 'r');
   try {
     const buf = Buffer.alloc(n);
@@ -306,7 +309,7 @@ app.use((err, req, res, next) => {
 });
 
 process.on('uncaughtException', (err) => {
-  log.error('uncaughtException: ' + (err.stack || err.message));
+  log.fatalSync('uncaughtException: ' + (err.stack || err.message));
   // Состояние процесса после непойманного исключения неизвестно —
   // выходим, супервизор в VBS поднимет сервер заново.
   process.exit(1);

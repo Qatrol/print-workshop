@@ -307,9 +307,12 @@
       if (xhr.status >= 200 && xhr.status < 300) {
         const count = (data.jobs || []).length;
         const rejected = data.rejected || [];
+        const rejectedNames = new Set(rejected.map((r) => r.fileName));
         // Убираем из списка только реально отправленные файлы;
-        // отклонённые остаются, чтобы их можно было заменить и отправить снова.
-        state.files = state.files.filter((f) => !sending.some((s) => s.id === f.id));
+        // отклонённые остаются, чтобы можно было заменить и отправить снова.
+        state.files = state.files.filter(
+          (f) => !sending.some((s) => s.id === f.id) || rejectedNames.has(f.file.name),
+        );
         renderFiles();
         hint.textContent = '';
         if (rejected.length) {
@@ -321,7 +324,7 @@
         } else {
           toast('Отправлено на печать: ' + count + ' ' + plural(count, 'файл', 'файла', 'файлов'));
         }
-        selectTab('jobs');
+        if (currentTab === 'print') selectTab('jobs');
       } else {
         const rejected = data.rejected || [];
         hint.textContent = rejected.length
@@ -359,6 +362,7 @@
     empty.hidden = state.jobs.length > 0;
 
     for (const job of state.jobs) {
+      const opts = job.options || {};
       const li = document.createElement('li');
       li.className = 'job-item';
 
@@ -372,11 +376,11 @@
 
       const meta = document.createElement('span');
       meta.className = 'job-meta';
-      const bits = [fmtTime(job.createdAt), job.options.paper];
+      const bits = [fmtTime(job.createdAt), opts.paper || 'A4'];
       if (job.pages) bits.push(job.pages + ' стр.');
-      if (job.options.copies > 1) bits.push('×' + job.options.copies);
+      if (opts.copies > 1) bits.push('×' + opts.copies);
       bits.push(fmtSize(job.size));
-      if (job.options.dpi === 600) bits.push('600 dpi');
+      if (opts.dpi === 600) bits.push('600 dpi');
       meta.textContent = bits.join(' · ');
 
       main.append(name, meta);
@@ -418,20 +422,30 @@
   }
 
   let jobsSeq = 0;
+  let jobsLoading = false;
 
   async function refreshJobs(force) {
+    if (jobsLoading) return; // не копим параллельные запросы при подтормаживании сервера
+    jobsLoading = true;
     const seq = ++jobsSeq;
     try {
       const data = await api('/api/jobs?limit=100');
       if (seq !== jobsSeq) return; // пришёл устаревший ответ — не перетираем свежий
       const hash = JSON.stringify(data.jobs);
       if (force || hash !== state.lastJobsHash) {
-        state.lastJobsHash = hash;
-        state.jobs = data.jobs;
-        renderJobs();
-        updateTabBadge();
+        try {
+          state.jobs = data.jobs;
+          renderJobs();
+          state.lastJobsHash = hash;
+          updateTabBadge();
+        } catch {
+          // Рендер сломался на битой записи: сбрасываем хэш, чтобы повторить
+          state.lastJobsHash = '';
+        }
       }
-    } catch { /* сервер недоступен — статус покажет индикатор в шапке */ }
+    } catch { /* сервер недоступен — статус покажет индикатор в шапке */ } finally {
+      jobsLoading = false;
+    }
   }
 
   async function retryJob(id) {
@@ -552,7 +566,8 @@
         setSegment('seg-dpi', state.dpi);
       }
       note.textContent = 'Сохранено';
-      setTimeout(() => { note.textContent = ''; }, 3000);
+      clearTimeout(state.noteTimer);
+      state.noteTimer = setTimeout(() => { note.textContent = ''; }, 3000);
       refreshStatus();
     } catch (err) {
       note.classList.add('err');

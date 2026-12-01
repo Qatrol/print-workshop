@@ -51,33 +51,46 @@ Register-ScheduledTask -TaskName $task -Action $action -Trigger $trigger `
   -Settings $settings -Principal $principal `
   -Description 'PrintWeb - print service on port 8090 (runs at boot)' -Force | Out-Null
 
-$rule = 'PrintWeb 8090'
-if (-not (Get-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue)) {
-  # Только доверенные сети: в чужом Wi-Fi (Public) сервис не должен быть виден.
-  New-NetFirewallRule -DisplayName $rule -Direction Inbound -Protocol TCP `
-    -LocalPort 8090 -Action Allow -Profile Domain,Private -RemoteAddress LocalSubnet | Out-Null
-}
+# Windows на этой машине не применял Private-правила к домашней сети (пакеты
+# дропались при активном профиле Private), поэтому профиль Any, а от чужих сетей
+# защищает RemoteAddress LocalSubnet: доступ только соседям по подсети.
+# Правила пересоздаются при каждом запуске, чтобы исправить старые версии.
+Remove-NetFirewallRule -DisplayName 'PrintWeb 8090','PrintWeb AirPrint 631','PrintWeb mDNS 5353' -ErrorAction SilentlyContinue
+New-NetFirewallRule -DisplayName 'PrintWeb 8090' -Direction Inbound -Protocol TCP `
+  -LocalPort 8090 -Action Allow -Profile Any -RemoteAddress LocalSubnet | Out-Null
+New-NetFirewallRule -DisplayName 'PrintWeb AirPrint 631' -Direction Inbound -Protocol TCP `
+  -LocalPort 631 -Action Allow -Profile Any -RemoteAddress LocalSubnet | Out-Null
+New-NetFirewallRule -DisplayName 'PrintWeb mDNS 5353' -Direction Inbound -Protocol UDP `
+  -LocalPort 5353 -Program $node -Action Allow -Profile Any | Out-Null
 
-# AirPrint: IPP 631/TCP и mDNS 5353/UDP для анонса в Bonjour.
-$ippRule = 'PrintWeb AirPrint 631'
-if (-not (Get-NetFirewallRule -DisplayName $ippRule -ErrorAction SilentlyContinue)) {
-  New-NetFirewallRule -DisplayName $ippRule -Direction Inbound -Protocol TCP `
-    -LocalPort 631 -Action Allow -Profile Domain,Private -RemoteAddress LocalSubnet | Out-Null
-}
-$mdnsRule = 'PrintWeb mDNS 5353'
-if (-not (Get-NetFirewallRule -DisplayName $mdnsRule -ErrorAction SilentlyContinue)) {
-  New-NetFirewallRule -DisplayName $mdnsRule -Direction Inbound -Protocol UDP `
-    -LocalPort 5353 -Program $node -Action Allow -Profile Domain,Private -RemoteAddress LocalSubnet | Out-Null
+# LibreOffice не должен ходить в сеть при конвертации: внешние ссылки в
+# документах иначе превращаются в SSRF и утечку NTLM-хэша. Работу с сетью
+# делает soffice.bin, лаунчер soffice.exe один не покрывает.
+Remove-NetFirewallRule -DisplayName 'PrintWeb LO outbound block*' -ErrorAction SilentlyContinue
+foreach ($dir in @('C:\Program Files\LibreOffice\program', 'C:\Program Files (x86)\LibreOffice\program')) {
+  foreach ($exe in @('soffice.exe', 'soffice.bin')) {
+    $path = Join-Path $dir $exe
+    if (Test-Path $path) {
+      New-NetFirewallRule -DisplayName ('PrintWeb LO outbound block (' + $exe + ')') -Direction Outbound `
+        -Program $path -Action Block -Profile Any | Out-Null
+    }
+  }
 }
 
 # Остановить прежний экземпляр (дочерний node переживает остановку задачи).
+# Убиваем только node: порт 8090 мог занять другой процесс.
 $listener = Get-NetTCPConnection -LocalPort 8090 -State Listen -ErrorAction SilentlyContinue |
   Select-Object -First 1
 if ($listener) {
-  Stop-Process -Id $listener.OwningProcess -Force -ErrorAction SilentlyContinue
-  Start-Sleep -Seconds 1
+  $proc = Get-Process -Id $listener.OwningProcess -ErrorAction SilentlyContinue
+  if ($proc -and $proc.ProcessName -eq 'node') {
+    Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Seconds 1
+  } else {
+    Write-Output ('Port 8090 is held by another process (' + $proc.ProcessName + '), not killing it')
+  }
 }
 
 Start-ScheduledTask -TaskName $task
 Write-Output "Task installed and started: $task (SYSTEM, AtStartup)"
-Write-Output "Firewall rule: $rule"
+Write-Output 'Firewall: 8090/TCP, 631/TCP, 5353/UDP; LibreOffice outbound blocked'
