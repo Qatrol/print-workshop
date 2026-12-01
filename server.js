@@ -34,16 +34,24 @@ app.use((req, res, next) => {
 });
 
 // Защита от DNS rebinding: Host обязан быть локальным именем самого сервиса.
+// Порт берём у сокета: в тестах сервер слушает случайный порт, захардкоженный
+// 8090 в allowlist там не совпал бы с Host.
 app.use((req, res, next) => {
   const host = String(req.headers.host || '').toLowerCase();
-  const allowed = new Set([
-    `localhost:${config.SERVER_PORT}`,
-    `127.0.0.1:${config.SERVER_PORT}`,
-    `[::1]:${config.SERVER_PORT}`,
-    `${os.hostname().toLowerCase()}:${config.SERVER_PORT}`,
-    `${os.hostname().toLowerCase()}.local:${config.SERVER_PORT}`,
-    ...lanAddresses().map((a) => `${a.address}:${config.SERVER_PORT}`),
-  ]);
+  const port = req.socket.localPort;
+  const names = [
+    'localhost',
+    '127.0.0.1',
+    '[::1]',
+    os.hostname().toLowerCase(),
+    `${os.hostname().toLowerCase()}.local`,
+    ...lanAddresses().map((a) => a.address),
+  ];
+  const allowed = new Set(names.map((n) => `${n}:${port}`));
+  if (port === 80) {
+    // Браузер не приписывает :80 к Host на дефолтном порту.
+    for (const n of names) allowed.add(n);
+  }
   if (!allowed.has(host)) {
     return res.status(421).json({ error: 'Неверный Host' });
   }
@@ -185,7 +193,7 @@ app.get('/api/status', async (req, res) => {
     },
     addresses,
     primary,
-    port: config.SERVER_PORT,
+    port: req.socket.localPort,
     queue: jobs.stats(),
     version: require('./package.json').version,
   });
@@ -274,7 +282,7 @@ app.get('/api/qr.svg', async (req, res) => {
   try {
     const { primary } = pickPrimary(req);
     if (!primary) return res.status(500).json({ error: 'Не найден сетевой адрес' });
-    const url = `http://${primary.address}:${config.SERVER_PORT}/`;
+    const url = `http://${primary.address}:${req.socket.localPort}/`;
     const svg = await QRCode.toString(url, {
       type: 'svg',
       margin: 1,
@@ -308,25 +316,65 @@ app.use((err, req, res, next) => {
   res.status(status).json({ error: message });
 });
 
-process.on('uncaughtException', (err) => {
-  log.fatalSync('uncaughtException: ' + (err.stack || err.message));
-  // Состояние процесса после непойманного исключения неизвестно —
-  // выходим, супервизор в VBS поднимет сервер заново.
-  process.exit(1);
-});
-process.on('unhandledRejection', (reason) => {
-  log.error('unhandledRejection: ' + (reason && reason.stack ? reason.stack : String(reason)));
-});
+/**
+ * Поднять HTTP-сервер. jobs.init() вызывается только после успешного bind:
+ * второй экземпляр при EADDRINUSE не должен трогать историю работающего сервиса.
+ * Колбэк в app.listen не передаём: Express 5 вызывает его и при ошибке bind,
+ * и тогда init отработал бы на чужой рабочей папке.
+ * @param {number} [port]
+ * @param {{airprint?: boolean, host?: string}} [opts]
+ * @returns {Promise<import('node:http').Server>}
+ */
+function start(port = config.SERVER_PORT, opts = {}) {
+  const withAirprint = opts.airprint !== false;
+  const host = opts.host || '0.0.0.0';
+  return new Promise((resolve, reject) => {
+    const server = app.listen(port, host);
+    let settled = false;
 
-const server = app.listen(config.SERVER_PORT, '0.0.0.0', () => {
-  // init — только после успешного bind: второй экземпляр при EADDRINUSE не должен
-  // трогать историю и temp-файлы работающего сервиса.
-  jobs.init();
-  log.info(`Сервер слушает 0.0.0.0:${config.SERVER_PORT}`);
-  airprint.start();
-});
+    const onError = (err) => {
+      if (settled) return;
+      settled = true;
+      log.error('Сервер не смог занять порт: ' + err.message);
+      reject(err);
+    };
+    server.once('error', onError);
+    server.once('listening', () => {
+      if (settled) return;
+      settled = true;
+      server.removeListener('error', onError);
+      try {
+        jobs.init();
+        log.info(`Сервер слушает ${host}:${server.address().port}`);
+        if (withAirprint) airprint.start();
+      } catch (err) {
+        server.close();
+        log.error('Ошибка инициализации: ' + (err && err.message ? err.message : String(err)));
+        reject(err);
+        return;
+      }
+      // Ошибки после старта: сокет в неопределённом состоянии, выходим —
+      // VBS-супервизор поднимет сервис заново.
+      server.on('error', (err) => {
+        log.fatalSync('Ошибка сервера: ' + err.message);
+        process.exit(1);
+      });
+      resolve(server);
+    });
+  });
+}
 
-server.on('error', (err) => {
-  log.error('Сервер не смог занять порт: ' + err.message);
-  process.exit(1);
-});
+if (require.main === module) {
+  process.on('uncaughtException', (err) => {
+    log.fatalSync('uncaughtException: ' + (err.stack || err.message));
+    // Состояние процесса после непойманного исключения неизвестно —
+    // выходим, супервизор в VBS поднимет сервер заново.
+    process.exit(1);
+  });
+  process.on('unhandledRejection', (reason) => {
+    log.error('unhandledRejection: ' + (reason && reason.stack ? reason.stack : String(reason)));
+  });
+  start().catch(() => process.exit(1));
+}
+
+module.exports = { app, start };
