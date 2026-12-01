@@ -20,7 +20,7 @@ AirPrint в меню печати iPhone:
 
 | Принтер найден | Параметры печати |
 |:---:|:---:|
-| ![AirPrint: список принтеров](screenshots/airprint-ios-printer.png) | ![AirPrint: параметры](screenshots/airprint-ios-options.png) |
+| <img src="screenshots/airprint-ios-printer.png" width="200" alt="AirPrint: список принтеров"> | <img src="screenshots/airprint-ios-options.png" width="200" alt="AirPrint: параметры"> |
 
 ## Содержание
 
