@@ -1,11 +1,12 @@
 {
-  "name": "print-web",
+  "name": "print-workshop",
   "version": "1.0.0",
   "private": true,
-  "description": "Локальный веб-сервис печати на HP LaserJet P2015 (raw PCL5 через релей 9100)",
+  "description": "Веб-сервис печати и AirPrint-мост для принтера с PCL (raw PCL5 через релей 9100)",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "check": "node scripts/check-syntax.js"
   },
   "engines": {
     "node": ">=20"

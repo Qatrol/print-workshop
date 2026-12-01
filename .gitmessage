@@ -1,0 +1,8 @@
+# <type>(<scope>): <subject>
+#
+# Types: feat, fix, docs, style, refactor, test, chore, perf, ci, revert
+# Scope: server, convert, jobs, airprint, vendor, ui, scripts, docs
+# Subject: imperative mood, no period, up to 50 chars
+#
+# Body (optional): explain why, not what
+# Footer (optional): BREAKING CHANGE, Closes #issue
