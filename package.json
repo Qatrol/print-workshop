@@ -6,7 +6,8 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "check": "node scripts/check-syntax.js"
+    "check": "node scripts/check-syntax.js",
+    "test": "node --test test/detect.test.js test/config.test.js test/printer.test.js test/jobs.test.js test/server.test.js test/convert.test.js"
   },
   "engines": {
     "node": ">=20"
