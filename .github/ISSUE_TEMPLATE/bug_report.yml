@@ -1,0 +1,31 @@
+name: Баг
+description: Что-то не печатается или работает неправильно
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Сначала загляните в [TROUBLESHOOTING.md](../docs/TROUBLESHOOTING.md): половина поломок там разобрана.
+  - type: textarea
+    id: what
+    attributes:
+      label: Что случилось
+      description: Что делали, что получили. Если есть фото распечатки, приложите.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Что ожидали
+  - type: input
+    id: env
+    attributes:
+      label: Окружение
+      description: Windows и Node, модель принтера, способ подключения (USB/релей), откуда печатали (сайт/AirPrint)
+      placeholder: Windows 11, Node 24, HP P2015 через релей 9100, печать с iPhone
+  - type: textarea
+    id: logs
+    attributes:
+      label: Логи
+      description: Хвост `logs/server.log` (UTF-8) и, если AirPrint, вывод из docs/AIRPRINT.md
+      render: text

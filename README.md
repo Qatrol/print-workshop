@@ -1,116 +1,99 @@
-# Печатный цех
+# Печатный цех · print-workshop
 
-Локальный веб-сервис печати для старого сетевого принтера, который не умеет ничего современного. Открываешь сайт с любого устройства в сети — телефона или ПК — кидаешь файл, сервер сам его конвертирует и отдаёт принтеру сырым потоком PCL5. iPhone/iPad при этом видят принтер в стандартном меню печати (AirPrint).
+[![check](https://github.com/Qatrol/print-workshop/actions/workflows/check.yml/badge.svg)](https://github.com/Qatrol/print-workshop/actions/workflows/check.yml)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![node](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](package.json)
 
-Проект написан под HP LaserJet P2015, но конвейер «файл → PDF → PCL5 → RAW 9100» работает с любым принтером, понимающим PCL.
+Сервис печати для старого принтера. Открываешь сайт с телефона или компьютера, выбираешь файл, и принтер печатает. iPhone и iPad при этом видят его в штатном меню печати, как обычный сетевой AirPrint-принтер.
+
+Проект сделан под HP LaserJet P2015, но конвейер «файл → PDF → PCL5 → RAW 9100» подходит любому принтеру с PCL.
+
+*Web printing and an AirPrint bridge for a legacy PCL printer: upload a file from any device, print from an iPhone without extra apps.*
 
 ## Скриншоты
 
-| Вкладка «Печать» | Журнал | Телефон |
-|---|---|---|
-| ![Печать](screenshots/print.png) | ![Журнал](screenshots/jobs.png) | ![Мобильный](screenshots/mobile.png) |
+| Вкладка «Печать» | Журнал | Настройки | Телефон |
+|---|---|---|---|
+| ![Печать](screenshots/print.png) | ![Журнал](screenshots/jobs.png) | ![Настройки](screenshots/settings.png) | ![Мобильный](screenshots/mobile.png) |
 
-## Что умеет
+## Содержание
 
-- **Любой файл из браузера**: PDF, картинки (JPEG/PNG/WebP/BMP/GIF/TIFF), Word, Excel, PowerPoint, txt/md/csv/html — до 100 файлов по 60 МБ за раз.
-- **Сам конвертирует**: PDF и картинки — через pdf-lib и Ghostscript, офисные — через LibreOffice headless.
-- **Печатает надёжно**: PCL5 через Ghostscript (`-sDEVICE=ljet4`) отдаётся в RAW-релей принтера по TCP 9100. Штатный PCL6-драйвер HP валился на тяжёлых растрах — этот путь проверен на 40-страничных сканах.
-- **AirPrint**: сервис анонсируется в Bonjour и принимает IPP (1.1 и 2.0) на порту 631 — iPhone видит «HP LaserJet P2015» в меню печати и печатает напрямую.
-- **Страницы 1:1**: Word/PDF A4 печатается без масштабирования и без добавления полей; чужие форматы (A3, Letter) вписываются в лист.
-- **Формы и подписи не теряются**: PDF с аннотациями (заполненные формы, штампы, подписи) уходит в Ghostscript, который их рисует.
-- **Веб-интерфейс**: вкладки «Печать», «Журнал», «Настройки», светлая/тёмная тема, QR на адрес, работает с телефона.
-- **Автозапуск**: задача планировщика Windows от SYSTEM при старте машины, скрытый супервизор с автоперезапуском.
+- [Возможности](#возможности)
+- [Быстрый старт](#быстрый-старт)
+- [Документация](#документация)
+- [Как устроено](#как-устроено)
+- [Другие принтеры](#другие-принтеры)
+- [API](#api)
+- [Ограничения и безопасность](#ограничения-и-безопасность)
+- [Грабли](#грабли-на-которые-уже-наступали)
+- [Разработка](#разработка)
+- [Лицензия](#лицензия)
 
-## Как это устроено
+## Возможности
 
-```
-браузер ──► Node/Express :8090 ──► конвейер ──► PCL5 ──► TCP 9100 ──► принтер
-iPhone  ──► IPP :631 (Bonjour)  ──┘
-```
+- Печать из браузера: PDF, JPEG/PNG/WebP/BMP/GIF/TIFF, Word, Excel, PowerPoint, txt/md/csv/html. До 100 файлов по 60 МБ за один раз.
+- Сервер сам конвертирует офисные документы через LibreOffice, картинки и PDF через pdf-lib и sharp.
+- Итоговый PCL5 генерирует Ghostscript и отправляет сырым потоком в RAW-релей принтера по TCP 9100. Этот путь надёжнее штатного PCL6-драйвера HP, который падал на тяжёлых растрах: проверено на 40-страничных сканах.
+- AirPrint встроен: Bonjour-анонс, IPP 2.0 на порту 631. iPhone видит «HP LaserJet P2015», печатает из любого приложения, инфо-экран показывает состояние, лоток и картридж.
+- Страницы A4 печатаются 1:1, без масштабирования и лишних полей. Другие форматы вписываются в лист.
+- PDF с заполненными формами, штампами и подписями уходит в Ghostscript, который рисует аннотации. pdf-lib их не переносит.
+- Веб-интерфейс с вкладками, журналом, повтором печати, тёмной темой и QR на адрес.
+- Задача планировщика Windows от SYSTEM поднимает сервис при загрузке машины, скрытый VBS-супервизор перезапускает его при падении.
 
-| Компонент | Что делает |
-|---|---|
-| `server.js` | Express: API, статика, Host-allowlist, CSP |
-| `lib/convert.js` | pdf-lib (перевёрстка, формы), sharp (картинки), LibreOffice (офис), Ghostscript (PCL5) |
-| `lib/jobs.js` | последовательная очередь, история, повторы, очистка |
-| `lib/printer.js` | RAW-отправка PCL на релей |
-| `lib/airprint.js` | IPP-сервер и Bonjour-анонс для iPhone |
-| `lib/vendor/ipp-printer` | форк [ipp-printer](https://github.com/watson/ipp-printer) с поддержкой IPP 2.0 |
-| `public/` | ванильный фронт без сборщика |
-| `scripts/` | установка/перезапуск/остановка автозапуска |
-
-## Требования
-
-- Windows 10/11 (сервис использует задачи планировщика и RAW-печать; на Linux понадобится замена автозапуска).
-- Node.js 20+ (проверено на 24).
-- [Ghostscript](https://ghostscript.com/releases/gsdnld.html) 10.x — положить в `tools/gs` или установить системно (сервис ищет `tools/gs/bin/gswin64c.exe`, `C:\Program Files\gs\*`).
-- [LibreOffice](https://libreoffice.org) — если нужны docx/xlsx/pptx.
-- На чистой Windows Ghostscript 10.08 требует **VC++ Redistributable 2015–2022 x64** (иначе ошибка `Can't load DLL, error code 126`).
-- RAW-релей: TCP-порт 9100 на машине, где принтер подключён по USB. В этой инсталляции — небольшой PowerShell-релей, который принимает TCP-поток и отдаёт его в спулер через `WritePrinter` (datatype RAW); подойдёт любой raw-принт-сервер.
-
-## Установка
+## Быстрый старт
 
 ```bash
-git clone https://github.com/Qatrol/print-web.git
-cd print-web
+git clone https://github.com/Qatrol/print-workshop.git
+cd print-workshop
 npm ci
-```
-
-Скачать Ghostscript и положить в `tools/gs` (или установить системно):
-
-```bash
-# портативно: скачайте gs*win64.zip, распакуйте так, чтобы был tools/gs/bin/gswin64c.exe
-```
-
-Запуск вручную:
-
-```bash
 node server.js
 ```
 
-Сайт: `http://<ip-машины>:8090`.
+Нужен Ghostscript в `tools/gs/bin/gswin64c.exe` (или установленный системно), LibreOffice для офисных файлов и RAW-релей на порту 9100 машины с принтером. Полная инструкция с проверками на каждом шаге: [SETUP-WINDOWS.md](docs/SETUP-WINDOWS.md).
 
-Настройки (адрес релея, бумага, dpi) — вкладка «Настройки» или `data/settings.json`:
+## Документация
 
-```json
-{
-  "printerHost": "127.0.0.1",
-  "printerPort": 9100,
-  "paper": "A4",
-  "dpi": 300
-}
+- [ARCHITECTURE.md](docs/ARCHITECTURE.md): конвейер, очередь, AirPrint-мост, автозапуск, формат данных.
+- [SETUP-WINDOWS.md](docs/SETUP-WINDOWS.md): установка с нуля, включая релей и задачу автозапуска.
+- [AIRPRINT.md](docs/AIRPRINT.md): как устроен AirPrint, требования к сети, диагностика.
+- [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md): реальные поломки, от симптома до решения.
+
+## Как устроено
+
+```
+браузер ──► Express :8090 ──► конвейер ──► PCL5 ──► TCP 9100 ──► принтер
+iPhone  ──► IPP 2.0 :631 (Bonjour) ──┘
 ```
 
-### Автозапуск (Windows)
+Весь сервис держится на трёх решениях:
 
-1. Поправьте пути в `scripts/install-autostart-system.ps1` (по умолчанию `C:\PrintWeb\app` и `C:\PrintWeb\node\node.exe`).
-2. Запустите от администратора:
+1. PDF и документы конвертируются в PCL5 через Ghostscript `-sDEVICE=ljet4`, а не через драйверы HP. PCL6 на этом принтере валится на больших растрах.
+2. Задания обрабатываются по одному. LibreOffice не любит параллельные запуски на одном профиле, Ghostscript на 600 dpi загружает процессор, принтер один.
+3. AirPrint принимает Print-Job с PDF и передаёт его в тот же конвейер. Что это работает с iOS, обеспечивают форк ipp-printer с IPP 2.0 и полным набором AirPrint-атрибутов, а также анонс по IPv4 и IPv6.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\install-autostart-system.ps1
-```
+## Другие принтеры
 
-Скрипт создаёт задачу `PrintWeb` (SYSTEM, AtStartup, скрытый VBS-супервизор, 3 рестарта), правила фаервола для 8090/TCP, 631/TCP и 5353/UDP (Private/Domain, LocalSubnet).
+Конвейер не привязан к P2015. Уже настраиваются адрес принтера (сетевой с JetDirect указывается как `ip:9100`), бумага и DPI.
 
-Обслуживание:
+Совместимость определяет язык принтера:
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\restart-printweb.ps1  # перезапуск после обновления
-powershell -ExecutionPolicy Bypass -File scripts\stop-printweb.ps1     # остановить
-```
+| Язык | Статус |
+|---|---|
+| PCL5 (HP и совместимые лазерники) | работает из коробки |
+| PostScript | добавить `-sDEVICE=ps2write` в Ghostscript |
+| PCL XL / цветной PCL | `pxlmono` / `cljet5` в Ghostscript |
+| GDI/host-based (некоторые Canon, Brother) | нужен вывод через драйвер Windows в спулер вместо raw-потока |
 
-Удалить автозапуск: `Unregister-ScheduledTask -TaskName PrintWeb`.
-
-> Домашняя сеть должна быть помечена как Private (`Set-NetConnectionProfile -Name '<SSID>' -NetworkCategory Private`), иначе в профиле Public сервис намеренно недоступен.
+Для последних двух случаев сервис остаётся основой: меняется последний шаг «PCL5 → TCP 9100», оба входа и конвейер не трогаются.
 
 ## API
 
 | Метод | Что делает |
 |---|---|
-| `POST /api/print` | multipart `files[]` + `copies`, `paper`, `orientation`, `dpi`, `dryRun=1` (конвертировать без печати) |
+| `POST /api/print` | multipart `files[]` плюс `copies`, `paper`, `orientation`, `dpi`, `dryRun=1` для конвертации без печати |
 | `GET /api/jobs?limit=100` | история заданий |
 | `POST /api/jobs/:id/retry` | повторить печать сохранённого потока |
-| `DELETE /api/jobs` / `DELETE /api/jobs/:id` | очистить историю |
+| `DELETE /api/jobs` и `DELETE /api/jobs/:id` | очистить историю |
 | `GET/PUT /api/settings` | настройки |
 | `GET /api/status` | состояние принтера, адреса, очередь |
 | `GET /api/health` | `{"ok":true}` |
@@ -123,22 +106,35 @@ curl -F "files=@file.pdf" -F "dryRun=1" http://<ip>:8090/api/print
 
 ## Ограничения и безопасность
 
-- Аутентификации нет — сеть считается доверенной (осознанно). От чужих сайтов закрывают Host-allowlist (DNS rebinding), проверка Origin и CSP.
-- Firewall пускает порты только в Private/Domain и только из локальной подсети.
+- Аутентификации нет: сеть считается доверенной. От чужих сайтов закрывают Host-allowlist (защита от DNS rebinding), проверка Origin и CSP.
+- Firewall пускает 8090 и 631 только из локальной подсети. Профиль правил Any это обход бага Windows, который дропал пакеты при Private-правилах на сети, числящейся Private.
 - 60 МБ на файл, 500 страниц, PCL-поток до 150 МБ.
-- Очередь последовательная: одно тяжёлое задание задерживает остальные (так и задумано — LibreOffice и Ghostscript не любят параллельность).
-- Сервис работает только когда включена машина с релеем; после сна — продолжает.
+- Очередь последовательная: тяжёлое задание задерживает остальные.
+- Сервис работает, пока включена машина с релеем. После сна продолжает.
 
 ## Грабли, на которые уже наступали
 
-- **Ghostscript error 126** на чистой Windows — нет `vcruntime140_1.dll`; ставится VC++ Redistributable.
-- **LibreOffice 0xC0000409 при первом документе** — параллельный «прогрев профиля» конфликтует с конвертацией; прогрев не нужен, профиль создаётся первым документом.
-- **Задача SYSTEM не перезапускает node** через Stop/Start планировщика — дочерний процесс переживает остановку; гасите через `scripts\stop-printweb.ps1` (kill процесса на 8090).
-- **ipp-encoder 5.x** несовместим с вендорным ipp-printer — закреплена версия 4.0.2.
-- Логи в UTF-8; в PowerShell 5.1 читать с `-Encoding UTF8`.
+- Ghostscript error 126: нет `vcruntime140_1.dll`, нужен VC++ Redistributable.
+- LibreOffice 0xC0000409 на первом документе: параллельный прогрев профиля конфликтует с конвертацией. Прогрев не нужен.
+- Stop/Start задачи планировщика не перезапускает node: дочерний процесс переживает остановку. Используйте `restart-printweb.ps1`.
+- ipp-encoder 5.x несовместим с вендорным ipp-printer, закреплена версия 4.0.2.
+- iOS не отправлял Print-Job, пока сервер не начал отдавать полный набор AirPrint-атрибутов и `printer-uri` в зоне `.local`. Без `.local` iPhone не резолвит хост.
+- iOS кэширует состояние принтера: после ошибок перезагрузите телефон.
+- Логи в UTF-8. В PowerShell 5.1 читайте с `-Encoding UTF8`.
+
+## Разработка
+
+```bash
+npm run check   # синтаксис всех JS-файлов
+npm start       # локальный запуск
+```
+
+CI на GitHub Actions гоняет `npm run check` на каждый push и pull request.
+
+Перед коммитом: [CONTRIBUTING.md](CONTRIBUTING.md). Уязвимости: [SECURITY.md](SECURITY.md).
 
 ## Лицензия
 
-MIT — см. [LICENSE](LICENSE).
+MIT, см. [LICENSE](LICENSE).
 
-Вендорный `lib/vendor/ipp-printer` — MIT, Thomas Watson ([ipp-printer](https://github.com/watson/ipp-printer)), с локальными правками: поддержка IPP 2.0, AirPrint-атрибуты, отключён встроенный Bonjour.
+`lib/vendor/ipp-printer` это форк [ipp-printer](https://github.com/watson/ipp-printer) Томаса Уотсона (MIT) с локальными правками: IPP 2.0, AirPrint-атрибуты и информационные поля, `printer-uri` в зоне `.local`, встроенный Bonjour отключён.

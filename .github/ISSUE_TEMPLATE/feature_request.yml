@@ -1,0 +1,21 @@
+name: Идея
+description: Предложение по улучшению
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Какую задачу решает
+      description: Что неудобно сейчас и кому это мешает
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Как это можно сделать
+      description: Если есть представление о реализации, опишите
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Альтернативы
+      description: Какие ещё варианты рассматривали
