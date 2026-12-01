@@ -91,6 +91,21 @@ Start-ScheduledTask -TaskName 'PrintRelay'
 
 ## Шаг 5. Проект
 
+Быстрый путь из склонированного репозитория, PowerShell от администратора:
+
+```powershell
+git clone https://github.com/Qatrol/print-workshop.git
+powershell -ExecutionPolicy Bypass -File print-workshop\scripts\install.ps1 -TargetDir C:\PrintWeb
+```
+
+Скрипт копирует файлы, выполнит `npm ci` и сразу настроит автозапуск. Повторный запуск обновляет установку: сервис останавливается до копирования, иначе `npm ci` не заменит загруженные native-модули. Папка и порт любые:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -TargetDir D:\Services\PrintWeb -Port 8080
+```
+
+Вручную:
+
 ```powershell
 git clone https://github.com/Qatrol/print-workshop.git C:\PrintWeb\app
 cd C:\PrintWeb\app
@@ -127,14 +142,17 @@ curl -F "files=@C:\Windows\Web\Wallpaper\Windows\img0.jpg" -F "dryRun=1" http://
 
 ## Шаг 7. Автозапуск сервиса
 
-1. Поправьте пути в `scripts/install-autostart-system.ps1`: `$svc` указывает на папку проекта, `$node` на путь к node.exe.
-2. Запустите от администратора:
+Запустите от администратора (папку подставьте свою, если она не `C:\PrintWeb\app`):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File C:\PrintWeb\app\scripts\install-autostart-system.ps1
+powershell -ExecutionPolicy Bypass -File C:\PrintWeb\app\scripts\install-autostart-system.ps1 -ServiceDir C:\PrintWeb\app
 ```
 
-Скрипт создаёт задачу `PrintWeb` (SYSTEM, AtStartup, скрытый VBS-супервизор, лимит времени снят, 3 рестарта) и правила фаервола для 8090/TCP, 631/TCP и 5353/UDP.
+Пути в скрипте править не нужно: node он ищет в папке сервиса, в `C:\PrintWeb\node` или в PATH. Имя задачи и порт задаются через `-TaskName` и `-Port` (по умолчанию `PrintWeb` и 8090).
+
+Скрипт создаёт задачу `PrintWeb` (SYSTEM, AtStartup, скрытый VBS-супервизор, лимит времени снят, 3 рестарта) и правила фаервола для выбранного порта/TCP, 631/TCP и 5353/UDP. Порт и имя задачи сохраняются в `data\service.json`, остальные скрипты читают их оттуда.
+
+Заодно скрипт закрывает папку сервиса: на запись остаются SYSTEM и Administrators, остальным только чтение и запуск. Задача работает от SYSTEM, и подменить её код из-под обычного пользователя не должно быть можно.
 
 Проверка:
 
@@ -191,7 +209,7 @@ npm ci --omit=dev
 powershell -ExecutionPolicy Bypass -File C:\PrintWeb\app\scripts\restart-printweb.ps1
 ```
 
-`npm ci` не пройдёт, пока сервис запущен: node держит файлы `node_modules` (в первую очередь native-модуль sharp).
+`npm ci` не пройдёт, пока сервис запущен: node держит файлы `node_modules` (в первую очередь native-модуль sharp). Если установка шла с другим портом, передавать его в `stop-printweb.ps1` и `restart-printweb.ps1` не нужно: они читают `data\service.json`.
 
 ## Удаление
 
@@ -200,7 +218,7 @@ powershell -ExecutionPolicy Bypass -File C:\PrintWeb\app\scripts\uninstall-autos
 Unregister-ScheduledTask -TaskName PrintRelay -Confirm:$false
 ```
 
-Затем удалите папки `C:\PrintWeb` и `C:\ProgramData\PrintRelay`.
+Скрипт останавливает сервис, удаляет задачу и правила фаервола (порт и имя задачи берёт из `data\service.json`). Данные (`data\`, `logs\`) не трогает. Затем удалите папки `C:\PrintWeb` и `C:\ProgramData\PrintRelay`.
 
 ## Чек-лист готовности
 

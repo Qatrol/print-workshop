@@ -48,6 +48,16 @@ AirPrint в меню печати iPhone:
 
 ## Быстрый старт
 
+Windows, одной командой из папки репозитория (PowerShell от администратора):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -TargetDir C:\PrintWeb
+```
+
+Скрипт копирует проект, ставит зависимости и настраивает автозапуск. Порт задаётся `-Port`, папка `-TargetDir`. Проверить, что нужные программы на месте, он тоже умеет.
+
+Запуск без установки:
+
 ```bash
 git clone https://github.com/Qatrol/print-workshop.git
 cd print-workshop
@@ -132,10 +142,11 @@ curl -F "files=@file.pdf" -F "dryRun=1" http://<ip>:8090/api/print
 
 ```bash
 npm run check   # синтаксис всех JS-файлов
+npm test        # юнит- и интеграционные тесты (node:test)
 npm start       # локальный запуск
 ```
 
-CI на GitHub Actions гоняет `npm run check` на каждый push и pull request.
+Тесты поднимают сервер на случайном порту, проверяют конвейер на настоящем Ghostscript (если он установлен) и отправляют задания на фейковый RAW-релей. CI гоняет `npm run check` и `npm test` на каждый push и pull request.
 
 Перед коммитом: [CONTRIBUTING.md](CONTRIBUTING.md). Уязвимости: [SECURITY.md](SECURITY.md).
 
